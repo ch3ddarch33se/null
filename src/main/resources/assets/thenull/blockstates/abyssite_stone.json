@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "": [
+      { "model": "thenull:block/abyssite_stone_1", "weight": 1 },
+      { "model": "thenull:block/abyssite_stone_2", "weight": 1 },
+      { "model": "thenull:block/abyssite_stone_3", "weight": 1 },
+      { "model": "thenull:block/abyssite_stone_4", "weight": 1 },
+      { "model": "thenull:block/abyssite_stone_5", "weight": 1 },
+      { "model": "thenull:block/abyssite_stone_6", "weight": 1 }
+    ]
+  }
+}

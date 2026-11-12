@@ -82,7 +82,7 @@ public final class NullBlockTimers {
     public static void initialize() {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             if (!(world instanceof ServerLevel level) || !isNullPosition(level, pos)) return;
-            if (state.is(Blocks.SCULK) || state.is(Blocks.GLOW_LICHEN)) onNativeBlockBroken(level, pos, state);
+            if (isNativeBlock(state)) onNativeBlockBroken(level, pos, state);
         });
         ServerChunkEvents.CHUNK_LOAD.register((level, chunk, unused) -> loadChunkTimers(level, chunk));
     }
@@ -95,7 +95,7 @@ public final class NullBlockTimers {
 
     public static void onPlayerPlaced(ServerLevel level, BlockPos pos, BlockState state) {
         if (!isNullPosition(level, pos) || state.isAir()) return;
-        boolean nativeBlock = state.is(Blocks.SCULK) || state.is(Blocks.GLOW_LICHEN);
+        boolean nativeBlock = isNativeBlock(state);
         schedule(level, pos, nativeBlock ? Kind.EXPIRE_NATIVE : Kind.CORRODE_FOREIGN,
             state, nativeBlock ? NATIVE_PLACED_MILLIS : FOREIGN_MILLIS);
     }
@@ -208,6 +208,12 @@ public final class NullBlockTimers {
         return level.dimension().equals(WorldProvider.WORLD) && pos.getY() < -4;
     }
 
+    private static boolean isNativeBlock(BlockState state) {
+        return state.is(Blocks.SCULK) || state.is(Blocks.GLOW_LICHEN)
+            || state.is(NullBlocks.ABYSSITE_STONE) || state.is(NullBlocks.ABYSSITE_ORE)
+            || state.is(NullBlocks.NULLITE);
+    }
+
     private static void expire(ServerLevel level, LevelChunk chunk, BlockPos pos, Active active, Key key) {
         BlockState current = level.getBlockState(pos);
         if (active.entry.kind() == Kind.RESTORE_TERRAIN) {
@@ -267,15 +273,15 @@ public final class NullBlockTimers {
     }
 
     private static BlockState restoreState(TimerEntry entry) {
+        BlockState state = BuiltInRegistries.BLOCK.getValue(Identifier.parse(entry.expectedBlock())).defaultBlockState();
         if (entry.expectedBlock().equals("minecraft:glow_lichen")) {
-            BlockState state = Blocks.GLOW_LICHEN.defaultBlockState();
+            state = Blocks.GLOW_LICHEN.defaultBlockState();
             var directions = net.minecraft.core.Direction.values();
             for (int i = 0; i < directions.length; i++) {
                 var property = MultifaceBlock.getFaceProperty(directions[i]);
                 if (entry.faceMask() != 0 && (entry.faceMask() & 1 << i) != 0) state = state.setValue(property, true);
             }
-            return state;
         }
-        return Blocks.SCULK.defaultBlockState();
+        return state;
     }
 }

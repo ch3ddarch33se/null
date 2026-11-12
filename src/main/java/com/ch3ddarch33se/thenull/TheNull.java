@@ -24,6 +24,7 @@ public final class TheNull implements ModInitializer {
     @Override
     public void onInitialize() {
         Registry.register(BuiltInRegistries.CHUNK_GENERATOR, Identifier.parse("thenull:layered"), LayeredChunkGenerator.CODEC);
+        NullBlocks.initialize();
         NullPortal.initialize();
         NullBlockTimers.initialize();
         ServerTickEvents.END_SERVER_TICK.register(server -> {
