@@ -29,7 +29,7 @@ final class PerformanceVerification {
 
     private PerformanceVerification(MinecraftServer server) {
         this.server = server;
-        level = server.getLevel(com.ch3ddarch33se.thenull.worldgen.WorldProvider.WORLD);
+        level = server.getLevel(com.ch3ddarch33se.thenull.worldgen.NullLayout.WORLD);
         if (level == null) throw new IllegalStateException("Missing Sift");
     }
 

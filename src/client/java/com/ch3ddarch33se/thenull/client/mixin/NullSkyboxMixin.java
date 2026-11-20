@@ -1,4 +1,4 @@
-package com.ch3ddarch33se.thenull.mixin.client;
+package com.ch3ddarch33se.thenull.client.mixin;
 
 import com.ch3ddarch33se.thenull.client.NullClientEffects;
 import net.minecraft.client.Camera;

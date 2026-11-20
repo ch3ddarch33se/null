@@ -4,8 +4,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import com.ch3ddarch33se.thenull.NullPortal;
-import com.ch3ddarch33se.thenull.PlayerData;
+import com.ch3ddarch33se.thenull.timer.BlockTimers;
+import com.ch3ddarch33se.thenull.timer.TimerEntry;
+import com.ch3ddarch33se.thenull.travel.NullPortal;
+import com.ch3ddarch33se.thenull.travel.PlayerData;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
@@ -35,7 +37,7 @@ import net.minecraft.world.phys.Vec3;
 /** Exercises registered commands against real server player and level objects. */
 public final class TeleportVerification {
     private static final ResourceKey<Level> SIFT = ResourceKey.create(
-        Registries.DIMENSION, com.ch3ddarch33se.thenull.worldgen.WorldProvider.ID);
+        Registries.DIMENSION, com.ch3ddarch33se.thenull.worldgen.NullLayout.ID);
 
     private TeleportVerification() { }
 
@@ -85,11 +87,17 @@ public final class TeleportVerification {
             require(NullPortal.isIntact(sift), "Arrival did not create the main portal");
             sift.setBlock(new BlockPos(1, NullPortal.Y, 0), Blocks.AIR.defaultBlockState(), 3);
             require(!NullPortal.isIntact(sift), "The main portal is not breakable");
+            var portalTimer = BlockTimers.inspect(sift, new BlockPos(1, NullPortal.Y, 0));
+            require(portalTimer.isPresent() && portalTimer.get().kind() == TimerEntry.Kind.RESTORE
+                && portalTimer.get().remainingMillis() > BlockTimers.PORTAL_RESTORE_MILLIS - 5_000,
+                "A broken portal block was not scheduled to reform");
             int strandedResult = server.getCommands().getDispatcher().execute("null leave", operatorSource(first));
             require(strandedResult == 0 && first.level().dimension().equals(SIFT),
                 "A broken main portal did not strand existing Null players");
             enter(server, second);
             require(NullPortal.isIntact(sift), "A new Overworld arrival did not regenerate the main portal");
+            require(BlockTimers.inspect(sift, new BlockPos(1, NullPortal.Y, 0)).isEmpty(),
+                "Regenerating the portal left a stale reform timer");
             require(first.level().dimension().equals(SIFT)
                 && first.blockPosition().equals(firstNullPosition),
                 "Entering with another player changed the first player");
@@ -101,12 +109,15 @@ public final class TeleportVerification {
             require(surfaceResult == 1 && first.level().dimension().equals(SIFT) && first.getY() > 0,
                 "/null surface did not reach the upper region in the same world");
             verifyLanding(first);
+            // Only the lower Null depends on the portal; the upper Sift can always leave.
+            sift.setBlock(new BlockPos(-1, NullPortal.Y, -1), Blocks.AIR.defaultBlockState(), 3);
+            require(!NullPortal.isIntact(sift), "Portal break for the upper-region check did not apply");
             leave(server, first, firstOrigin);
             verifyDeathExperience(server, first, server.getLevel(SIFT));
 
             return Map.of(
                 "null_enter", "PASSED: registered command moved two server players into thenull:sift onto exposed sculk, with clear headroom and reset motion/fall distance",
-                "null_leave", "PASSED: exact per-player origins returned; breaking the central portal stranded current players and a new Overworld arrival regenerated it",
+                "null_leave", "PASSED: exact per-player origins returned; a broken portal strands lower-Null players, schedules a 5-minute reform, and an Overworld arrival rebuilds it at once; upper-Sift players leave regardless",
                 "null_surface", "PASSED: safe upper landing in the same dimension, retaining the original Overworld return point",
                 "respawn_rules", "PASSED: lower Null spawn points are rejected while upper Sift spawn points remain allowed",
                 "death_experience", "PASSED: death below the separator clears level, total experience and progress before drops",

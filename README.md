@@ -6,7 +6,7 @@ progression, and environmental mechanics.
 
 ## Current Version
 
-v0.0.4 — Standalone-generation release
+v0.0.5 — Rules and robustness release
 
 Currently being developed for Minecraft Java Edition 26.3 using Fabric.
 
@@ -18,25 +18,35 @@ unfinished content.
 ## Building
 
 With Java 25 installed, run `./gradlew build`. The playable JAR is
-`build/libs/The-Null-0.0.4.jar`; install with Minecraft 26.3, Fabric Loader
-0.19.5 and Fabric API 0.161.0+26.3. Sift Backport is no longer required.
+`build/libs/The-Null-0.0.5.jar`; install with Minecraft 26.3, Fabric Loader
+0.19.5 and Fabric API 0.161.0+26.3.
 
 Create a **new world**. Both regions share `thenull:sift`. Operator commands:
 `/null enter`, `/null surface`, `/null leave`. Existing `sift:sift` saves are not
-migrated. Original 0.0.2 source and artifacts are preserved for comparison.
+migrated. Original 0.0.2 source is preserved under `comparison/` for reference.
 
-See [current architecture, tests and benchmarks](docs/NATIVE_REFACTOR.md) and
+See [architecture](docs/ARCHITECTURE.md) and
 [development commands](docs/DEVELOPMENT.md). The upper environment uses original
 terrain/biome data and vanilla placeholder blocks; artistic assets remain unfinished.
 
-The latest [lower terrain and cave refinement](docs/TERRAIN_REFINEMENT.md) adds
-Overworld-style regional geometry and denser, varied connected passages.
+## The lower Null
 
-This release extends the shared dimension down to Y=-1760 and adds a 700-block
-central Sculk chamber with a vanilla tinted-glass ellipsoid, a breakable return
-portal, per-player saved return positions, and timed block restoration/corrosion.
-Client rendering uses spherical section-distance culling and a black, zero-sky
-ambient view below the bedrock separator. Use fresh worlds for this height change.
+Below the bedrock separator the world fights back:
+
+- Mined native terrain flickers back after a minute. Ores return as stone.
+- Anything foreign corrodes after 90 seconds, however it got there: placed,
+  pushed by pistons, poured, grown or fallen.
+- Native blocks you bring or place expire after an hour.
+- The central chamber's crying-obsidian portal takes you home. If it is
+  broken, it reforms after five minutes, or at once when someone arrives
+  from the Overworld.
+- You can't set a spawn point down there, and dying costs all your experience.
+
+0.0.5 reworks these rules so they can't be bypassed, makes returns land
+safely, culls rendering across the separator, and restyles all messages to
+match the shared library's message style. Generated terrain is unchanged
+(locked by `verifyWorldgenGolden`). Timer data from 0.0.4 worlds is not
+carried over.
 
 ## License
 

@@ -1,6 +1,6 @@
 package com.ch3ddarch33se.thenull.verification;
 
-import com.ch3ddarch33se.thenull.worldgen.WorldProvider;
+import com.ch3ddarch33se.thenull.worldgen.NullLayout;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
@@ -9,7 +9,7 @@ public final class NullVerification implements ModInitializer {
     @Override public void onInitialize() {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             if (Boolean.getBoolean("thenull.benchmark")) PerformanceVerification.start(server);
-            else NativeVerification.run(server, WorldProvider.WORLD);
+            else NativeVerification.run(server, NullLayout.WORLD);
         });
     }
 }

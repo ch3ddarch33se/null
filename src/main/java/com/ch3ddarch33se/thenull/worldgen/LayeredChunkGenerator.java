@@ -9,8 +9,10 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NoiseColumn;
@@ -32,11 +34,12 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
-import net.minecraft.core.BlockPos;
 
-/** Two vanilla generators in one dimension, with a guaranteed unsampled gap.
- * Geometry, biomes and material rules are registry data. This adapter only
- * schedules the occupied bands and adds the proven connected lower tunnels.
+/**
+ * Two vanilla noise generators in one dimension, with a guaranteed unsampled
+ * gap between them. Geometry, biomes and material rules are registry data;
+ * this adapter schedules the occupied bands and adds the lower caves and
+ * central chamber through {@link NativeNullTerrain}.
  */
 public final class LayeredChunkGenerator extends ChunkGenerator {
     public static final MapCodec<LayeredChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
@@ -62,7 +65,7 @@ public final class LayeredChunkGenerator extends ChunkGenerator {
         this.upper = new NoiseBasedChunkGenerator(biomes, upperSettings);
         this.lower = new NoiseBasedChunkGenerator(biomes, lowerSettings);
         if (upper.getMinY() != 0 || upper.getGenDepth() != 256
-            || lower.getMinY() != NativeNullTerrain.SURFACE_MIN_Y || lower.getGenDepth() != 112
+            || lower.getMinY() != NullLayout.SURFACE_MIN_Y || lower.getGenDepth() != 112
             || upperSettings.value().aquifers().isPresent() || lowerSettings.value().aquifers().isPresent()
             || !upperSettings.value().defaultFluid().isAir() || !lowerSettings.value().defaultFluid().isAir()) {
             throw new IllegalArgumentException("The temporary provider requires dry upper 0..255 and lower -368..-257 bands");
@@ -74,10 +77,12 @@ public final class LayeredChunkGenerator extends ChunkGenerator {
         if (result == null || result.seed != outer.seed()) synchronized (this) {
             result = cachedStates;
             if (result == null || result.seed != outer.seed()) {
-                var settings=CaveSettings.load();
-                result = new States(outer.seed(), RandomState.create(noises, outer.seed(), upperSettings.value()),
-                    RandomState.create(noises, outer.seed(), lowerSettings.value()),new CaveSystem(outer.seed(),settings),
-                    new CaveLighting(outer.seed(),settings));
+                var settings = CaveSettings.load();
+                result = new States(outer.seed(),
+                    RandomState.create(noises, outer.seed(), upperSettings.value()),
+                    RandomState.create(noises, outer.seed(), lowerSettings.value()),
+                    new CaveSystem(outer.seed(), settings),
+                    new CaveLighting(outer.seed(), settings));
                 cachedStates = result;
             }
         }
@@ -88,9 +93,14 @@ public final class LayeredChunkGenerator extends ChunkGenerator {
 
     public RandomState levelRandomState(RandomState fallback) { return states(fallback).upper; }
 
-    public void garbageCollectLowerBuffers() {
-        var states = cachedStates;
-        if (states != null) states.lower.garbageCollect();
+    /** Lets the lower band's noise caches release memory; called once per server tick. */
+    public static void releaseNoiseCaches(MinecraftServer server) {
+        for (var level : server.getAllLevels()) {
+            if (level.getChunkSource().getGenerator() instanceof LayeredChunkGenerator layered) {
+                var states = layered.cachedStates;
+                if (states != null) states.lower.garbageCollect();
+            }
+        }
     }
 
     @Override public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structures, RandomState random, long seed) {
@@ -121,8 +131,8 @@ public final class LayeredChunkGenerator extends ChunkGenerator {
     }
 
     @Override public void spawnOriginalMobs(WorldGenRegion region) { upper.spawnOriginalMobs(region); }
-    @Override public int getGenDepth() { return 2016; }
-    @Override public int getMinY() { return NativeNullTerrain.MIN_Y; }
+    @Override public int getGenDepth() { return NullLayout.HEIGHT; }
+    @Override public int getMinY() { return NullLayout.MIN_Y; }
     @Override public int getSeaLevel() { return upper.getSeaLevel(); }
 
     @Override public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor height, RandomState random) {
@@ -133,18 +143,19 @@ public final class LayeredChunkGenerator extends ChunkGenerator {
         var states = states(random);
         var upperColumn = upper.getBaseColumn(x, z, height, states.upper);
         var lowerColumn = lower.getBaseColumn(x, z, height, states.lower);
-        int bottom = Math.max(getMinY(), height.getMinY()), top = Math.min(255, height.getMaxY());
+        int bottom = Math.max(getMinY(), height.getMinY());
+        int top = Math.min(NullLayout.UPPER_MAX_Y, height.getMaxY());
         BlockState[] blocks = new BlockState[Math.max(0, top - bottom + 1)];
         Arrays.fill(blocks, Blocks.AIR.defaultBlockState());
         for (int y = bottom; y <= top; y++) {
-            blocks[y - bottom] = y >= 0 ? upperColumn.getBlock(y)
-                : y >= -4 || y <= CentralChamber.BEDROCK_MAX_Y ? Blocks.BEDROCK.defaultBlockState()
-                : y >= NativeNullTerrain.GAP_MIN_Y ? Blocks.AIR.defaultBlockState()
+            blocks[y - bottom] = y >= NullLayout.UPPER_MIN_Y ? upperColumn.getBlock(y)
+                : y >= NullLayout.SEPARATOR_MIN_Y || y <= CentralChamber.BEDROCK_MAX_Y ? Blocks.BEDROCK.defaultBlockState()
+                : y >= NullLayout.GAP_MIN_Y ? Blocks.AIR.defaultBlockState()
                 : y == CentralChamber.FLOOR_Y ? lowerSettings.value().defaultBlock()
                 : y >= CentralChamber.AIR_MIN_Y && y <= CentralChamber.AIR_MAX_Y
                     && CentralChamber.containsColumn(x, z)
                     ? CentralChamber.isOrbShell(x, y, z) ? Blocks.TINTED_GLASS.defaultBlockState() : Blocks.AIR.defaultBlockState()
-                : y >= NativeNullTerrain.SURFACE_MIN_Y ? lowerColumn.getBlock(y)
+                : y >= NullLayout.SURFACE_MIN_Y ? lowerColumn.getBlock(y)
                 : lowerSettings.value().defaultBlock();
         }
         return new NoiseColumn(bottom, blocks);
@@ -152,7 +163,7 @@ public final class LayeredChunkGenerator extends ChunkGenerator {
 
     @Override public void addDebugScreenInfo(List<String> lines, RandomState random, BlockPos pos, SamplerContext context) {
         var states = states(random);
-        if (pos.getY() < -256) lower.addDebugScreenInfo(lines, states.lower, pos, context);
+        if (pos.getY() < NullLayout.GAP_MIN_Y) lower.addDebugScreenInfo(lines, states.lower, pos, context);
         else upper.addDebugScreenInfo(lines, states.upper, pos, context);
     }
 }

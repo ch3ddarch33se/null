@@ -1,12 +1,18 @@
 package com.ch3ddarch33se.thenull.worldgen;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Immutable settings, read once per launch. Changes require fresh chunks. */
+/**
+ * Cave tuning from {@code config/thenull-caves.json}, read once per launch
+ * and validated at mod initialization. Changing it affects only chunks
+ * generated afterwards, so existing worlds will show seams.
+ */
 public record CaveSettings(double cavernScale, double wallLichen, double floorLichen) {
     public static final CaveSettings DEFAULT = new CaveSettings(1.12, 0.55, 0.20);
+    private static final String FILE_NAME = "thenull-caves.json";
     private static CaveSettings loaded;
 
     public CaveSettings {
@@ -19,16 +25,20 @@ public record CaveSettings(double cavernScale, double wallLichen, double floorLi
 
     public static synchronized CaveSettings load() {
         if (loaded != null) return loaded;
-        var file = FabricLoader.getInstance().getConfigDir().resolve("thenull-caves.json");
+        var file = FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
         if (!Files.exists(file)) return loaded = DEFAULT;
         try (var reader = Files.newBufferedReader(file)) {
-            var json = JsonParser.parseReader(reader).getAsJsonObject();
+            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
             return loaded = new CaveSettings(
-                json.has("cavern_scale") ? json.get("cavern_scale").getAsDouble() : DEFAULT.cavernScale,
-                json.has("wall_lichen") ? json.get("wall_lichen").getAsDouble() : DEFAULT.wallLichen,
-                json.has("floor_lichen") ? json.get("floor_lichen").getAsDouble() : DEFAULT.floorLichen);
+                number(json, "cavern_scale", DEFAULT.cavernScale),
+                number(json, "wall_lichen", DEFAULT.wallLichen),
+                number(json, "floor_lichen", DEFAULT.floorLichen));
         } catch (Exception error) {
-            throw new IllegalStateException("Invalid " + file, error);
+            throw new IllegalStateException("Invalid " + file + ": " + error.getMessage(), error);
         }
+    }
+
+    private static double number(JsonObject json, String key, double fallback) {
+        return json.has(key) ? json.get(key).getAsDouble() : fallback;
     }
 }

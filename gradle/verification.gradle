@@ -103,3 +103,16 @@ tasks.register('verifyEcosystemGeometry', JavaExec) {
 }
 
 tasks.named('check') { dependsOn tasks.named('verifyEcosystemGeometry') }
+
+tasks.register('verifyWorldgenGolden', JavaExec) {
+    group = 'verification'
+    description = 'Fail if deterministic cave, lichen or chamber generation changed from the committed baseline.'
+    dependsOn tasks.named('verificationClasses')
+    classpath = sourceSets.verification.runtimeClasspath
+    mainClass = 'com.ch3ddarch33se.thenull.verification.WorldgenGoldenVerification'
+    maxHeapSize = '1G'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'thenull.updateGolden', providers.gradleProperty('thenull.updateGolden').orElse('false').get()
+}
+
+tasks.named('check') { dependsOn tasks.named('verifyWorldgenGolden') }

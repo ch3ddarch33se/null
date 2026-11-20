@@ -7,7 +7,10 @@
   "authors": ["Tianran Yu"],
   "license": "Apache-2.0",
   "environment": "*",
-  "mixins": ["thenull.mixins.json"],
+  "mixins": [
+    "thenull.mixins.json",
+    {"config": "thenull.client.mixins.json", "environment": "client"}
+  ],
   "entrypoints": {
     "main": ["com.ch3ddarch33se.thenull.TheNull"]
   },

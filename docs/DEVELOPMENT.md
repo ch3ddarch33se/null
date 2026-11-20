@@ -1,35 +1,43 @@
 # Development
 
-The current build is **0.0.4**, an independent native-generation release.
-Use Minecraft 26.3, Java 25, Fabric Loader 0.19.5 and Fabric API 0.161.0+26.3.
-It requires no Sift Backport and uses `thenull:sift` for both regions.
+The current build is **0.0.5**. Use Minecraft 26.3, Java 25, Fabric Loader
+0.19.5 and Fabric API 0.161.0+26.3. Both regions share `thenull:sift`.
+See [architecture](ARCHITECTURE.md) for the code layout and gameplay rules.
 
 ```sh
 export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
-export GRADLE_USER_HOME="$PWD/.gradle-user-home"
-./gradlew build
-./gradlew runVerificationServer
+./gradlew build                      # compile, package, and run `check`
+./gradlew check                      # offline: golden worldgen, geometry, ecosystem
+./gradlew runVerificationServer      # disposable dedicated server, full in-game checks
 ./gradlew runPackagedVerificationServer
 ./gradlew runPerformanceServer -PbenchmarkLabel=local
 ./gradlew runClientPerformance
 ```
 
-Tests create new disposable worlds under ignored `runs`; reports are under
-`build/reports`. The playable JAR is `build/libs/The-Null-0.0.4.jar`.
-Commands are `/null enter`, `/null surface`, `/null leave`, restricted to operators.
-Version 0.0.4 expands the same dimension to Y=-1760 and adds a 700-block central
-chamber. Its orb uses vanilla tinted glass in a vertically stretched ellipsoid:
-the requested 700-block diameter and Y=-1460..-300 span cannot form a sphere.
-Do not reuse older test saves after the dimension-height change. The benchmark
-task samples fresh chunk requests within the new chamber radius.
-See [native refactor notes](NATIVE_REFACTOR.md) for architecture and actual results.
-For the latest lower-surface results, see
-[terrain refinement](TERRAIN_REFINEMENT.md); for dense underground caves, see
-[the cave ecosystem record](CAVE_ECOSYSTEM.md). After packaged-server verification,
-`./gradlew runClientPerformance -PterrainInspection` captures its verified
-dead-end, wide-passage, junction and surface inspection sites in one client run.
-Old `sift:sift` world data is not migrated; use new worlds. Do not run `clean`
-until you have copied local benchmark/milestone archives out of `build`.
+`check` runs without launching Minecraft:
+
+- `verifyWorldgenGolden` hashes every cave mask, lichen state and chamber
+  predicate for fixed seeds and compares them with
+  `src/verification/resources/worldgen-golden.properties`. Any terrain change
+  fails it. After an intentional change, regenerate the baseline with
+  `./gradlew verifyWorldgenGolden -Pthenull.updateGolden=true` and commit it.
+- `verifyNullGeometry` and `verifyEcosystemGeometry` check connectivity and
+  chunk-seam determinism.
+
+`runVerificationServer` generates a fresh world and checks real chunks,
+commands, the portal, spawn rules, death rules and the block-timer state
+machine (driven through real `setBlock` calls with a controllable clock).
+
+Tests create disposable worlds under the ignored `runs` directory; reports are
+written to `build/reports`. The playable JAR is `build/libs/The-Null-0.0.5.jar`.
+Commands are `/null enter`, `/null surface` and `/null leave`, restricted to
+operators. Use fresh worlds after dimension-height changes; old `sift:sift`
+data is not migrated. Copy local benchmark archives out of `build` before
+running `clean`.
+
+For terrain history see [native refactor notes](NATIVE_REFACTOR.md),
+[terrain refinement](TERRAIN_REFINEMENT.md) and the
+[cave ecosystem record](CAVE_ECOSYSTEM.md).
 
 ## Historical 0.0.1/0.0.2 development record
 
@@ -62,9 +70,9 @@ subsequent builds use the project-local Gradle cache above. Sift Backport is
 resolved from `curse.maven:sift-backport-1714907:9045257`, or read from an optional
 local `libs/Sift-Backport-1.0.3.0-26.3-fabric.jar`. Neither input is bundled.
 
-`gradle/sift-overlay.gradle` performs required generation through Gradle and
-Groovy. Historical Python tooling and its tests remain in the repository but
-are not part of the build or Minecraft runtime.
+`gradle/sift-overlay.gradle` performed required generation through Gradle and
+Groovy. The historical Python tooling was removed in 0.0.5; it remains in git
+history.
 
 ## Generation and compatibility
 

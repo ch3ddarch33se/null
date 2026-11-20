@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.ch3ddarch33se.thenull.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "NullAmbientLightMixin",
+    "NullBackgroundMixin",
+    "NullSkyboxMixin",
+    "SphericalSectionCullingMixin"
+  ],
+  "injectors": {"defaultRequire": 1}
+}

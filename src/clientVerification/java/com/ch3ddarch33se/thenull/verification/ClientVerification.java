@@ -8,6 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import com.ch3ddarch33se.thenull.timer.BlockTimers;
+import com.ch3ddarch33se.thenull.timer.TimerEntry;
+import com.ch3ddarch33se.thenull.travel.NullPortal;
+import com.ch3ddarch33se.thenull.worldgen.NullLayout;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -25,11 +29,12 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.LevelData;
 
 /** Local-only client checks using Fabric's game framebuffer and fresh test worlds. */
 public final class ClientVerification implements FabricClientGameTest {
     private static final ResourceKey<Level> SIFT = ResourceKey.create(
-        Registries.DIMENSION, com.ch3ddarch33se.thenull.worldgen.WorldProvider.ID);
+        Registries.DIMENSION, com.ch3ddarch33se.thenull.worldgen.NullLayout.ID);
 
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -172,6 +177,7 @@ public final class ClientVerification implements FabricClientGameTest {
             }
 
             if (Boolean.getBoolean("thenull.terrainInspection")) inspectTerrain(context,world,report,performance);
+            if (!performance) verifyPortalAndTimers(context, world, report);
 
             sendCommand(context, "effect clear @s minecraft:night_vision");
             context.waitFor(client -> client.player != null
@@ -223,7 +229,7 @@ public final class ClientVerification implements FabricClientGameTest {
             if (capture != null) capture.measure(context, world, report, "sift_upper");
             report.put("lighting", "CAPTURED: project-owned ambient light 0.04; native Glow Lichen cave screenshot has no Night Vision; separate geometry captures use development Night Vision");
             report.put("same_dimension_sky", "PASSED: client mixins disable the skybox and force a black background below Y=-4; the upper Sift sky remains visible");
-            report.put("spherical_culling", "PASSED: 3D section-distance culling mixin loaded in the client; chamber screenshots rendered at render distance 8");
+            report.put("spherical_culling", "PASSED: separator-aware culling mixin loaded; spherical distance below the separator, vanilla column distance for the upper Sift");
             report.put("underground_ambient", "PASSED: underground Lightmap ambient contribution is forced to 0.0 below Y=-4");
             report.put("automated_result", "PASSED");
         } catch (Throwable error) {
@@ -247,6 +253,78 @@ public final class ClientVerification implements FabricClientGameTest {
                 throw new IllegalStateException("Could not write client verification report", error);
             }
         }
+    }
+
+    /**
+     * Portal, chat-message style and corrosion in the real client: the intact
+     * portal, then a broken portal with its library-style error messages, then
+     * foreign blocks corroding (server clock advanced), then a permanent repair.
+     */
+    private static void verifyPortalAndTimers(ClientGameTestContext context, TestSingleplayerContext world,
+                                              Map<String, String> report) {
+        BlockPos center = new BlockPos(0, NullPortal.Y, 0);
+        BlockPos[] foreign = {new BlockPos(2, NullPortal.Y, 2), new BlockPos(2, NullPortal.Y + 1, 2),
+            new BlockPos(-2, NullPortal.Y, 2)};
+        world.getServer().runOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            ServerLevel sift = server.getLevel(SIFT);
+            require(NullPortal.isIntact(sift), "Portal missing after Overworld arrival");
+            require(player.teleportTo(sift, 0.5, NullPortal.Y + 1, 4.5, Set.<Relative>of(), 180, 35, true),
+                "Portal view placement failed");
+        });
+        world.getConnection().waitForClientboundPackets();
+        waitForRenderedChunks(context, world, false);
+        context.waitTicks(8);
+        report.put("portal_intact_screenshot", context.takeScreenshot("thenull-portal-intact").toString());
+
+        world.getServer().runOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            ServerLevel sift = server.getLevel(SIFT);
+            for (BlockPos pos : foreign) sift.setBlock(pos, Blocks.COBBLESTONE.defaultBlockState(), 3);
+            sift.setBlock(center, Blocks.AIR.defaultBlockState(), 3);
+            player.setRespawnPosition(new ServerPlayer.RespawnConfig(
+                LevelData.RespawnData.of(SIFT, player.blockPosition(), 0.0F, 0.0F), false), true);
+        });
+        sendCommand(context, "null leave");
+        world.getConnection().waitForClientboundPackets();
+        context.waitTicks(10);
+        world.getServer().runOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            ServerLevel sift = server.getLevel(SIFT);
+            require(player.level() == sift && player.getY() < NullLayout.SEPARATOR_MIN_Y,
+                "A broken portal did not keep the player in the lower Null");
+            require(player.getRespawnConfig() == null || !player.getRespawnConfig().respawnData().dimension().equals(SIFT),
+                "Lower-Null respawn point was accepted");
+            for (BlockPos pos : foreign) {
+                require(BlockTimers.inspect(sift, pos).map(timer -> timer.kind() == TimerEntry.Kind.CORRODE).orElse(false),
+                    "Foreign block has no corrosion timer at " + pos);
+            }
+            require(BlockTimers.inspect(sift, center).map(timer -> timer.kind() == TimerEntry.Kind.RESTORE).orElse(false),
+                "Broken portal block has no reform timer");
+        });
+        report.put("portal_broken_messages_screenshot", context.takeScreenshot("thenull-portal-broken-messages").toString());
+
+        world.getServer().runOnServer(server ->
+            BlockTimers.useClock(() -> System.currentTimeMillis() + BlockTimers.CORRODE_MILLIS + 1_000));
+        context.waitTicks(10);
+        world.getConnection().waitForClientboundPackets();
+        world.getServer().runOnServer(server -> {
+            BlockTimers.useClock(null);
+            ServerLevel sift = server.getLevel(SIFT);
+            for (BlockPos pos : foreign) require(sift.getBlockState(pos).isAir(), "Foreign block did not corrode at " + pos);
+            require(!NullPortal.isIntact(sift), "Portal reformed before its 5-minute delay");
+        });
+        context.waitTicks(4);
+        report.put("corroded_screenshot", context.takeScreenshot("thenull-foreign-blocks-corroded").toString());
+
+        world.getServer().runOnServer(server -> {
+            ServerLevel sift = server.getLevel(SIFT);
+            sift.setBlock(center, Blocks.CRYING_OBSIDIAN.defaultBlockState(), 3);
+            require(NullPortal.isIntact(sift) && BlockTimers.inspect(sift, center).isEmpty(),
+                "Repairing the portal with crying obsidian was not permanent");
+        });
+        report.put("portal_and_timers", "PASSED: real client saw portal break, library-style error messages, "
+            + "foreign-block corrosion, and a permanent crying-obsidian repair");
     }
 
     private static void sendCommand(ClientGameTestContext context, String command) {

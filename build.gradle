@@ -1,6 +1,5 @@
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
-    id 'maven-publish'
 }
 
 version = project.mod_version
@@ -32,20 +31,28 @@ tasks.named('processResources') {
     }
 }
 
+// Client-only classes compile separately, so server code cannot reference them.
+loom {
+    splitEnvironmentSourceSets()
+}
+
 sourceSets {
     verification {
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
     clientVerification {
-        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
-        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+        compileClasspath += sourceSets.client.compileClasspath + sourceSets.main.output + sourceSets.client.output
+        runtimeClasspath += sourceSets.client.runtimeClasspath + sourceSets.main.output + sourceSets.client.output
     }
 }
 
 loom {
     mods {
-        thenull { sourceSet sourceSets.main }
+        thenull {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
         thenull_verification { sourceSet sourceSets.verification }
         thenull_client_verification { sourceSet sourceSets.clientVerification }
     }

@@ -112,7 +112,7 @@ final class NativeVerification {
                 }
             }
             report.putAll(TeleportVerification.run(server));
-            report.put("block_timers", com.ch3ddarch33se.thenull.BlockTimerVerification.run(level));
+            report.put("block_timers", BlockTimerVerification.run(level));
             report.put("native_density", verifyDensity(level));
             report.put("automated_result", "PASSED");
         } catch (Throwable e) {

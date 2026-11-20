@@ -1,13 +1,13 @@
-package com.ch3ddarch33se.thenull;
+package com.ch3ddarch33se.thenull.travel;
 
+import com.ch3ddarch33se.thenull.TheNull;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Persistent per-player return point, serialized with the player's NBT. */
+/** Persistent per-player return point, saved with the player and kept through death. */
 public final class PlayerData {
     public record Origin(String dimension, double x, double y, double z, float yaw, float pitch) {
         static final Codec<Origin> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -23,7 +23,7 @@ public final class PlayerData {
     public static final AttachmentType<Origin> RETURN_ORIGIN = AttachmentRegistry.<Origin>builder()
         .persistent(Origin.CODEC)
         .copyOnDeath()
-        .buildAndRegister(Identifier.parse("thenull:return_origin"));
+        .buildAndRegister(TheNull.id("return_origin"));
 
     private PlayerData() { }
 
@@ -33,5 +33,6 @@ public final class PlayerData {
     }
 
     public static Origin origin(ServerPlayer player) { return player.getAttached(RETURN_ORIGIN); }
+
     public static void clear(ServerPlayer player) { player.removeAttached(RETURN_ORIGIN); }
 }
